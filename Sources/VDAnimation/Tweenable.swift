@@ -167,9 +167,12 @@ public extension RangeReplaceableCollection where Element: Tweenable {
 extension Double: Tweenable { public static func lerp(_ lhs: Self, _ rhs: Self, _ t: Double) -> Self { (rhs - lhs) * t + lhs } }
 /// Float implementation of Tweenable
 extension Float: Tweenable { public static func lerp(_ lhs: Self, _ rhs: Self, _ t: Double) -> Self { (rhs - lhs) * Self(t) + lhs } }
+// Float16 does not exist on Intel macOS (incl. Catalyst), only on Apple silicon.
+#if !((os(macOS) || targetEnvironment(macCatalyst)) && arch(x86_64))
 /// Float16 implementation of Tweenable
 @available(iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0, *)
 extension Float16: Tweenable { public static func lerp(_ lhs: Self, _ rhs: Self, _ t: Double) -> Self { (rhs - lhs) * Self(t) + lhs } }
+#endif
 /// CGFloat implementation of Tweenable
 extension CGFloat: Tweenable { public static func lerp(_ lhs: Self, _ rhs: Self, _ t: Double) -> Self { (rhs - lhs) * Self(t) + lhs } }
 /// Int implementation of Tweenable
