@@ -195,8 +195,12 @@ private extension Color {
 }
 
 extension AnyColor where Self: CGColor {
+    // CGColor(red:green:blue:alpha:) is Generic RGB on macOS and sRGB on iOS, never P3.
     init(rgba: WithOpacity<DisplayP3>) {
-        self.init(red: rgba.color.r, green: rgba.color.g, blue: rgba.color.b, alpha: rgba.opacity)
+        self.init(
+            colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!,
+            components: [rgba.color.r, rgba.color.g, rgba.color.b, rgba.opacity]
+        )!
     }
 }
 
@@ -594,37 +598,16 @@ func longestCycleLerp(_ l: Double, _ r: Double, _ t: Double, period: Double = 36
 
 /// sRGB / Display P3 share the same transfer function (gamma ≈ 2.2).
 enum sRGBTransfer {
-    /// Peels off the low-linear branch exactly, then uses a minimax polynomial
-    /// to approximate pow((c + 0.055) / 1.055, 2.4) on [0.04045, 1].
-    /// Max error < 0.0005 across [0, 1].
+    // Exact pow on purpose: runs per color, not per pixel, and polynomial fits
+    // were off by up to 50% in linear light for dark values.
     @inline(__always)
     static func toLinear(_ c: Double) -> Double {
-        if c <= 0.04045 { return c / 12.92 }
-        // Normalize to [0, 1] within the nonlinear segment
-        let x = (c + 0.055) / 1.055
-        // Approximate x^2.4 ≈ x² · x^0.4
-        // x^0.4 ≈ polynomial fit on [0.03, 1]
-        let x2 = x * x
-        // Remez-style polynomial for x^0.4 on [0, 1]
-        let x04 = 0.0261 + x * (1.4 - x * (0.7517 - x * 0.3256))
-        return x2 * x04
+        c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
     }
 
-    /// Approximate pow(c, 1/2.4) on [0.0031308, 1].
-    /// 1/2.4 ≈ 0.4167. Approximate via sqrt chain + polynomial correction.
-    /// Max error < 0.001 across [0, 1].
     @inline(__always)
     static func fromLinear(_ c: Double) -> Double {
-        if c <= 0.0031308 { return 12.92 * c }
-        // x^(1/2.4) ≈ x^(5/12) = (x^(1/4))^(5/3) = sqrt(sqrt(x))^(5/3)
-        // Approximate via sqrt(sqrt(x)) * correction polynomial
-        let s = sqrt(c) // c^0.5
-        let ss = sqrt(s) // c^0.25
-        // c^(5/12) ≈ lerp between c^0.25 and c^0.5 with correction
-        // 5/12 = 0.4167, between 0.25 and 0.5
-        // weight = (5/12 - 1/4) / (1/2 - 1/4) = (5/12 - 3/12) / (6/12 - 3/12) = 2/3
-        let r = ss + (s - ss) * 0.6667
-        return 1.055 * r - 0.055
+        c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055
     }
 }
 
